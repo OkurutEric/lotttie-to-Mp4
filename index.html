@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Okurut's Pro Lottie Exporter</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/lottie-web/5.12.2/lottie.min.js"></script>
+    <style>
+        /* Keeps the preview sharp and centered regardless of the background render size */
+        #lottie-container canvas {
+            width: 100% !important;
+            height: auto !important;
+            max-width: 450px;
+            border-radius: 16px;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+        }
+        .gradient-bg {
+            background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+        }
+    </style>
+</head>
+<body class="gradient-bg text-white min-h-screen flex flex-col items-center justify-center p-4 font-sans">
+    
+    <div class="w-full max-w-lg bg-slate-800/50 backdrop-blur-xl p-8 rounded-[2rem] border border-slate-700 shadow-2xl">
+        <div class="text-center mb-8">
+            <h1 class="text-3xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-emerald-400">
+                Lottie to 4K
+            </h1>
+            <p class="text-slate-400 text-sm mt-2 font-medium">Professional Video Exporter Tool</p>
+        </div>
+
+        <div class="grid grid-cols-2 gap-4 mb-6">
+            <div class="space-y-2">
+                <label class="text-[10px] uppercase tracking-widest text-slate-500 font-bold ml-1">Resolution</label>
+                <select id="resSelect" class="w-full bg-slate-900/50 border border-slate-700 rounded-2xl p-3 text-sm focus:ring-2 focus:ring-blue-500 outline-none">
+                    <option value="1080">1080p (Pro)</option>
+                    <option value="2160">4K (Ultra)</option>
+                    <option value="720">720p (Draft)</option>
+                </select>
+            </div>
+            <div class="space-y-2">
+                <label class="text-[10px] uppercase tracking-widest text-slate-500 font-bold ml-1">Seconds</label>
+                <input type="number" id="durationInput" value="5" min="1" max="60" class="w-full bg-slate-900/50 border border-slate-700 rounded-2xl p-3 text-sm text-center focus:ring-2 focus:ring-blue-500 outline-none">
+            </div>
+        </div>
+
+        <div class="mb-8">
+            <label class="text-[10px] uppercase tracking-widest text-slate-500 font-bold ml-1 block mb-2">Upload Animation</label>
+            <input type="file" id="fileInput" accept=".json" class="block w-full text-xs text-slate-400 
+                file:mr-4 file:py-2.5 file:px-6 file:rounded-full file:border-0 
+                file:bg-blue-600 file:text-white file:font-bold hover:file:bg-blue-500 cursor-pointer bg-slate-900/30 p-2 rounded-2xl border border-dashed border-slate-600"/>
+        </div>
+
+        <div id="lottie-container" class="aspect-square bg-black rounded-[1.5rem] mb-8 flex items-center justify-center overflow-hidden border-2 border-slate-700/50 relative">
+            <div id="placeholderText" class="text-slate-600 text-sm text-center px-8">
+                <p>Waiting for Lottie JSON...</p>
+            </div>
+        </div>
+
+        <button id="recordBtn" class="w-full bg-blue-600 hover:bg-blue-500 py-4 rounded-2xl font-black text-lg shadow-xl shadow-blue-900/40 transition-all hidden active:scale-[0.98] flex items-center justify-center gap-2">
+            <span>Download for Gallery</span>
+        </button>
+        
+        <div id="status" class="mt-6 text-center text-sm font-bold text-emerald-400 min-h-[1.25rem]"></div>
+    </div>
+
+    <footer class="mt-8 text-slate-600 text-[10px] uppercase tracking-widest">
+        AI Solutions Advocate • Eric Emma
+    </footer>
+
+    <script>
+        let animation = null;
+        const container = document.getElementById('lottie-container');
+        const recordBtn = document.getElementById('recordBtn');
+        const status = document.getElementById('status');
+        const resSelect = document.getElementById('resSelect');
+        const durationInput = document.getElementById('durationInput');
+        const placeholder = document.getElementById('placeholderText');
+
+        document.getElementById('fileInput').addEventListener('change', function(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            
+            const reader = new FileReader();
+            reader.onload = function(event) {
+                if (animation) animation.destroy();
+                placeholder.classList.add('hidden');
+                
+                animation = lottie.loadAnimation({
+                    container: container,
+                    renderer: 'canvas',
+                    loop: true,
+                    autoplay: true,
+                    animationData: JSON.parse(event.target.result)
+                });
+
+                // Apply Resolution Scaling
+                setTimeout(() => {
+                    const canvas = container.querySelector('canvas');
+                    const size = parseInt(resSelect.value);
+                    if (canvas) {
+                        canvas.width = size;
+                        canvas.height = size;
+                    }
+                }, 150);
+                
+                recordBtn.classList.remove('hidden');
+                status.innerText = "Ready to record";
+            };
+            reader.readAsText(file);
+        });
+
+        recordBtn.addEventListener('click', () => {
+            const canvas = container.querySelector('canvas');
+            if (!canvas) return;
+
+            const duration = parseInt(durationInput.value) * 1000;
+            status.innerText = "⏺ CAPTURING HIGH-RES...";
+            recordBtn.disabled = true;
+            recordBtn.classList.add('opacity-50');
+
+            const chunks = [];
+            const stream = canvas.captureStream(60); // Max smoothness
+            
+            // ATTEMPT MP4/H.264 HACK
+            let mimeType = 'video/mp4; codecs=avc1.42E01E';
+            if (!MediaRecorder.isTypeSupported(mimeType)) {
+                mimeType = 'video/webm;codecs=vp9';
+            }
+
+            const recorder = new MediaRecorder(stream, { 
+                mimeType: mimeType,
+                videoBitsPerSecond: 25000000 // High 25Mbps bitrate
+            });
+
+            recorder.ondataavailable = (e) => chunks.push(e.data);
+            recorder.onstop = () => {
+                const blob = new Blob(chunks, { type: recorder.mimeType });
+                const url = URL.createObjectURL(blob);
+                
+                const a = document.createElement('a');
+                a.href = url;
+                // Force extension based on result
+                const ext = recorder.mimeType.includes('mp4') ? 'mp4' : 'webm';
+                a.download = `Okurut_Export_${Date.now()}.${ext}`;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                
+                status.innerText = "✅ DONE! Check your downloads.";
+                recordBtn.disabled = false;
+                recordBtn.classList.remove('opacity-50');
+            };
+
+            recorder.start();
+            setTimeout(() => recorder.stop(), duration);
+        });
+    </script>
+</body>
+</html>
